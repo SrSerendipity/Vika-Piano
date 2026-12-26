@@ -49,11 +49,12 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 function say(kind) { const n = $('note'); n.hidden = !kind; if (!kind) return; n.innerHTML = '<span>Allow camera and mic, then tap again</span>'; }
 
 // ---------- camera, microphone, sound ----------
-const io = { ctx: null, cam: false, mic: false, an: null, ear: null, buf: null, deaf: 0, q: store.get('quad'), rot: store.get('rot') ?? 1, drawn: false, smp: {} };
+const io = { ctx: null, cam: false, mic: false, an: null, ear: null, buf: null, deaf: 0, q: store.get('rear'), rot: store.get('rearRot') ?? 0, drawn: false, smp: {} };
 async function media() {
   if (!io.ctx) { try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch {} io.ctx = new (window.AudioContext || webkitAudioContext)(); loadPiano(); }
   io.ctx.resume();
-  const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video = { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, ask = c => navigator.mediaDevices ? navigator.mediaDevices.getUserMedia(c) : Promise.reject(Error('none'));
+  const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video = { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, open = c => navigator.mediaDevices ? navigator.mediaDevices.getUserMedia(c) : Promise.reject(Error('none')),
+    ask = c => open(c).catch(e => { if (e.name !== 'OverconstrainedError' || !c.video) throw e; return open({ ...c, video: { ...video, facingMode: 'environment' } }); });   // rear camera; a laptop without one uses what it has
   const need = { ...(!io.cam && !io.drawn && { video }), ...(!io.mic && { audio }) }; if (!Object.keys(need).length) return;
   const got = async st => {
     if (st.getVideoTracks().length) { $('vid').srcObject = st; await $('vid').play().catch(() => {}); io.cam = true; st.getVideoTracks()[0].onended = () => io.cam = false; }
@@ -233,7 +234,7 @@ sc.addEventListener('pointermove', e => { if (!drag) return; const [, , w, h] = 
 const drop = () => { if (!drag) return; drag = null; Finder.grab($('vid')); const f = Finder.refine(io.q, .015); if (f.s > .7) { io.q = f.q; io.sure = true; } };   // snaps on when close enough
 sc.addEventListener('pointerup', drop); sc.addEventListener('pointercancel', drop);
 $('rot').onclick = () => { io.rot ^= 1; io.q = io.q.map(p => [1 - p[0], 1 - p[1]]); io.touched = true; };
-$('done').onclick = () => { store.set('quad', io.q); store.set('rot', io.rot); io.touched = false; back(); };
+$('done').onclick = () => { store.set('rear', io.q); store.set('rearRot', io.rot); io.touched = false; back(); };
 $('off').onclick = () => { io.drawn = true; io.touched = false; $('vid').srcObject?.getVideoTracks().forEach(t => t.stop()); io.cam = false; back(); };
 function back() { if (run.ex && run.song && run.resume === run.song) { show('play'); run.on = true; load(run.ex); } else practise(); run.resume = run.song; }
 

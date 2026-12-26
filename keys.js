@@ -40,7 +40,7 @@ const Finder = (() => {
   }
   function find() {                      // no idea yet: try everything coarse, then polish the best few
     g = soft; let best = null;
-    for (const r of [1, 0]) {
+    for (const r of [0, 1]) {
       const top = [], used = [];
       for (let w = .4; w < 1.2; w *= 1.09) for (let cx = .32; cx <= .68; cx += .024) for (let y = -.02; y < .7; y += .08) for (const h of [.2, .3, .42, .56]) for (const tp of [.8, 1, 1.22]) for (const sl of [-.035, 0, .035]) {
         if (y + h > 1.12) continue; const a = w / 2, b = a * tp; let q = [[cx - a, y - sl], [cx + a, y + sl], [cx + b, y + h + sl], [cx - b, y + h - sl]]; if (r) q = q.map(p => [1 - p[0], 1 - p[1]]);
