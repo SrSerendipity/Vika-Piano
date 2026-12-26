@@ -76,23 +76,46 @@ const mute = () => { voices.forEach(s => { try { s.stop(); } catch {} }); voices
 // ---------- practice ----------
 const run = { on: false, song: null, ex: null, auto: true, steps: [], k: 0, pos: 0, phase: '', flash: {}, glow: {} };
 async function begin(song) {
-  run.song = song; if (!song.n[0][4] || song.n.some(n => !n[4])) fingering(song);
+  run.song = run.base = song; run.fitKey = null; if (!song.n[0][4] || song.n.some(n => !n[4])) fingering(song);
   await media(); const none = !io.cam && !io.mic; say(none ? 'blocked' : ''); if (none && !io.told) { io.told = true; return; }   // say why once; a second tap plays with drawn keys
   try { io.wl = await navigator.wakeLock?.request('screen'); } catch {}
-  if (io.cam && !io.drawn) { await frame1(); if (io.q) { Finder.grab($('vid')); const s = Finder.score(io.q); if (s > .4) { const f = Finder.refine(io.q, .01); if (f.s > .66) io.q = f.q; } else if (s < .3) io.q = null; } if (!io.q) return setup(); }
+  if (io.cam && !io.drawn) { await frame1(); return setup(); }
   practise();
 }
 const frame1 = async () => { for (let i = 0; i < 60 && !$('vid').videoWidth; i++) await new Promise(r => setTimeout(r, 50)); };
 function show(id) { for (const s of ['home', 'play', 'set']) $(s).hidden = s !== id; if (id !== 'play') $('shot').style.visibility = 'hidden'; }
-function practise() { show('play'); run.on = true; run.auto = true; load(tutorOf(run.song).next()); }
-function quit() { run.on = false; mute(); hush(); show('home'); home(); }
+function practise() { show('play'); run.on = true; run.auto = true; adapt(); load(tutorOf(run.song).next()); }
+
+// Practise only with the keys the camera can see: anything outside is moved by whole octaves until it fits.
+function seen() {
+  if (!live()) return null; const M = homography(FLAT, io.q), ok = p => { const w = isBlack(p) ? .2 : .36; return [-w, w].every(d => [1, 2.6].some(y => { const [u, v] = apply(M, kx(p) + d, y); return u > .004 && u < .996 && v > 0 && v < 1; })); };
+  let lo = 60, hi = 60; if (!ok(60)) { lo = hi = [...Array(88).keys()].map(i => i + 21).filter(ok).sort((a, b) => Math.abs(a - 60) - Math.abs(b - 60))[0]; if (!lo) return null; }
+  while (lo > 21 && ok(lo - 1)) lo--; while (hi < 108 && ok(hi + 1)) hi++; return hi - lo >= 11 ? [lo, hi] : null;
+}
+function adapt() {
+  const S = run.base, R = seen(), key = R ? R.join() : ''; if (run.song && run.song.id === S.id && run.fitKey === key) return false; run.fitKey = key;
+  if (!R || S.n.every(n => n[2] >= R[0] && n[2] <= R[1])) { run.song = S; return true; }
+  const [lo, hi] = R, bar = []; let b = 0; for (const n of S.n) { while (b + 1 < S.bars.length && S.bars[b + 1] <= n[0]) b++; bar.push(b); }
+  const span = {}; S.n.forEach((n, i) => { const k = bar[i] * 2 + n[3], q = span[k] ||= [200, 0]; q[0] = Math.min(q[0], n[2]); q[1] = Math.max(q[1], n[2]); });
+  const move = {}; for (const k in span) if (k % 2) for (const o of [0, 12, -12, 24, -24, 36, -36]) if (span[k][0] + o >= lo && span[k][1] + o <= hi) { move[k] = o; break; }   // a right-hand bar moves in one piece when it can, so the tune keeps its shape
+  const m = new Map(); S.n.forEach((n, i) => { let p = n[2] + (move[bar[i] * 2 + n[3]] || 0); while (p < lo) p += 12; while (p > hi) p -= 12; const k = n[0] + '/' + p, o = m.get(k); if (o) { o[1] = Math.max(o[1], n[1]); o[3] = Math.max(o[3], n[3]); } else m.set(k, [n[0], n[1], p, n[3]]); });
+  run.song = fingering({ ...S, n: [...m.values()].sort((a, b) => a[0] - b[0] || a[2] - b[2]) }); return true;
+}
+// If the phone is nudged, find the keys again and carry on from the same phrase.
+let looked = 0, off = 0;
+function watch(now) {
+  if (!live() || now - looked < 1.5 || touch.size || grab !== null) return; looked = now; Finder.grab($('vid')); const s = Finder.score(io.q); if (s > io.good - .12) { off = 0; io.good = Math.max(io.good * .98, s); return; }
+  if (++off < 2) return; let f = Finder.refine(io.q, .02); if (f.s < .66) f = Finder.find(); if (!f || f.s < .66) { looked = now + 2; return; }
+  off = 0; io.q = f.q; if (f.r !== undefined) io.rot = f.r; io.good = f.s; store.set('rear', io.q); store.set('rearRot', io.rot); if (adapt()) load({ ...run.ex }); else place();
+}
+function quit() { run.on = false; run.resume = null; mute(); hush(); show('home'); home(); }
 
 function load(ex) {
   const S = run.song, t0 = S.bars[ex.a], t1 = S.bars[ex.b] ?? Math.max(...S.n.map(n => n[0] + n[1])); Object.assign(run, { ex, t0, t1, k: 0, flash: {}, glow: {}, stat: { clean: 0, quick: 0, n: 0, times: [], bars: {} }, slip: false });
   const m = new Map(); S.n.forEach((n, i) => { if (n[0] >= t0 && n[0] < t1 && (n[3] ? ex.R : ex.L)) (m.get(n[0]) || m.set(n[0], []).get(n[0])).push(i); });
   run.steps = [...m].sort((a, b) => a[0] - b[0]).map(([t, ids]) => ({ t, ids, ps: ids.map(i => S.n[i][2]), j: new Judge(), hit: new Set(), st: 0 }));
   if (!run.steps.length) { if (run.auto) { tutorOf(S).raise(ex, 4); return load(tutorOf(S).next()); } run.steps = [{ t: t0, ids: [], ps: [], j: new Judge(), hit: new Set(), st: 0 }]; }
-  run.lead = S.q * Math.min(4, S.beats); run.pos = t0 - run.lead * (ex.tempo || ex.listen ? 1 : .35); run.phase = 'go'; $('card').hidden = true; range(); ui(); if (ex.tempo) run.steps.forEach(s => s.j.expect(s.ps, Infinity)); else arm(); run.stepAt = clock() + .4;
+  run.lead = S.q * Math.min(4, S.beats); run.pos = t0 - run.lead * (ex.tempo || ex.listen ? 1 : .35); run.phase = 'go'; $('card').hidden = true; range(); if (V.live && view.zoom > 1 && run.steps.some(s => s.ps.some(p => { const c = lane(p); return c[0] < c[1] * .3 || c[0] > W - c[1] * .3; }))) { Object.assign(view, { zoom: 1, x: 0, y: 0 }); place(); } ui(); if (ex.tempo) run.steps.forEach(s => s.j.expect(s.ps, Infinity)); else arm(); run.stepAt = clock() + .4;
   if (ex.listen) mute(); lastT = 0;
 }
 const arm = () => { const s = run.steps[run.k]; if (s) { s.j.expect(s.ps, clock()); s.j.quietUntil = clock() + .25; const p = run.steps[run.k - 1]; if (p) s.j.until = { ...p.j.until }; } };
@@ -143,7 +166,7 @@ $('fast').onclick = () => manual({ tempo: run.ex.tempo ? Math.min(1.2, run.ex.te
 const hop = d => { const N = run.song.bars.length, w = Math.min(4, run.ex.b - run.ex.a), a = clamp(run.ex.a + d * w, 0, N - 1); manual({ a, b: Math.min(N, a + w) }); }; $('bk').onclick = () => hop(-1); $('fw').onclick = () => hop(1);
 $('auto').onclick = () => { if (run.auto) return manual({}); mute(); const T = tutorOf(run.song); if (run.ex.a !== T.last?.a && T.lv[run.ex.a] < LEARNED) T.start = run.ex.a; T.queue = []; run.auto = true; load(T.next()); };
 $('quit').onclick = quit; $('pass').onclick = () => { if (run.phase === 'go' && !run.ex.tempo) advance(clock(), true); };
-$('recam').onclick = async () => { mute(); run.phase = 'off'; io.drawn = false; if (!io.cam) await media(); if (io.cam) { await frame1(); setup(); } else { ui(); load(run.ex); } };
+$('recam').onclick = async () => { mute(); run.phase = 'off'; io.drawn = false; if (!io.cam) await media(); if (io.cam) { await frame1(); setup(true); } else { ui(); load(run.ex); } };
 addEventListener('keydown', e => { if ($('play').hidden) return; if (e.key === 'Escape') quit(); if (e.key === ' ' && e.target.tagName !== 'BUTTON' && run.phase === 'card') load(run.then); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) mute(); else if (run.on) { io.ctx?.resume(); $('vid').play().catch(() => {}); run.stepAt = clock(); lastT = 0; } });
 
@@ -162,7 +185,7 @@ function place() {
   const on = live() && !$('play').hidden; $('shot').style.visibility = on ? 'visible' : 'hidden'; $('bg').style.visibility = on ? 'hidden' : 'visible'; if (!V) return; V.live = on;
   if (on) {
     const v = $('vid'), vw = v.videoWidth || 16, vh = v.videoHeight || 9; V.y = Math.round(H * view.split); V.h = H - V.y;
-    const k = Math.max(W / vw, V.h / vh) * view.zoom, w = vw * k, h = vh * k; V.H = homography(FLAT, io.q);
+    const k = W / vw * view.zoom, w = vw * k, h = vh * k; if (h < V.h) { V.y = Math.round(H - h); V.h = H - V.y; } V.H = homography(FLAT, io.q);
     const back = [0, 7, 14].map(x => flip(apply(V.H, REF + x, 0))[1] * h), top = Math.min(...back);                       // rest position: the keys start right under the divider
     const lim = (p, lo) => clamp(p, Math.min(lo, 0), 0), x = lim((W - w) / 2 + view.x * W, W - w), y = lim(8 - top + view.y * H, V.h - h);
     view.x = (x - (W - w) / 2) / W; view.y = clamp(view.y, (Math.min(V.h - h, 0) - 8 + top) / H, (top - 8) / H); V.cam = [x, y + V.y, w, h]; V.top = top;
@@ -213,10 +236,6 @@ function paint(now) {
   g.save(); if (V.live) { g.beginPath(); g.rect(0, V.y, W, V.h); g.clip(); }
   const pulse = .62 + .16 * Math.sin(now * 5);
   for (const layer of [0, 1]) { hold.forEach((n, p) => { if (isBlack(p) == layer) key(p, n[3], .3, 0, 1); }); soon.forEach((n, p) => { if (isBlack(p) == layer) key(p, n[3], 0, V.kw > 24 ? n[4] : 0, 2); }); hot.forEach((n, p) => { if (isBlack(p) == layer) key(p, n[3], run.ex.listen ? .7 : pulse, n[4], 3); }); }
-  if (V.live) for (const side of [0, 1]) {   // a key outside the picture: an arrow shows which way
-    const out = [...hot.values()].filter(n => side ? lane(n[2])[0] > W + 2 : lane(n[2])[0] < -2).sort((a, b) => side ? a[2] - b[2] : b[2] - a[2]);
-    out.forEach((n, i) => { const x = side ? W - 26 : 26, y = V.y + 34 + i * 46, d = side ? 1 : -1; if (y > H - 10) return; g.beginPath(); g.moveTo(x + d * 24, y); g.lineTo(x + d * 8, y - 20); g.lineTo(x - d * 22, y - 20); g.lineTo(x - d * 22, y + 20); g.lineTo(x + d * 8, y + 20); g.closePath(); g.fillStyle = col(n[3]); g.fill(); g.fillStyle = '#120e15'; g.font = '700 18px Figtree,sans-serif'; g.textAlign = 'center'; g.fillText(['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'][n[2] % 12], x - d * 5, y + 6); });
-  }
   for (const p in run.glow) { const a = 1 - (now - run.glow[p]) / .45; if (a > 0) { shape(g, +p); g.globalAlpha = a * .85; g.fillStyle = '#fff'; g.fill(); g.globalAlpha = 1; } }
   for (const p in run.flash) { const a = 1 - (now - run.flash[p]) / .8; if (a > 0) { const r = Math.min(12, V.kw * .28), [x, y] = spot(+p, r); shape(g, +p); g.globalAlpha = a; g.fillStyle = css.bad; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke(); g.globalAlpha = 1; } }
   g.restore();
@@ -238,7 +257,7 @@ function tick() {
       if ($('pass').hidden && now - run.stepAt > 7) $('pass').hidden = false;
     }
   }
-  if (V && run.on) paint(now);
+  if (V && run.on) { if (run.phase === 'go') watch(now); paint(now); }
 }
 const saveView = () => { store.set('split', +view.split.toFixed(3)); store.set('zoom', +view.zoom.toFixed(3)); store.set('pan', { x: view.x, y: view.y }); };
 let grab = null; $('pull').addEventListener('pointerdown', e => { grab = e.clientY - H * view.split; try { $('pull').setPointerCapture(e.pointerId); } catch {} });
@@ -267,25 +286,32 @@ cv.addEventListener('pointerup', e => {
 // ---------- matching the camera to the keyboard ----------
 const sc = $('sc'), z = sc.getContext('2d'); let drag = null, seeking = 0;
 const flip = p => io.rot ? [1 - p[0], 1 - p[1]] : p;
-function setup() { mute(); run.on = false; show('set'); seeking = 0; if (!io.q) auto(); requestAnimationFrame(setTick); }
-function auto() { Finder.grab($('vid')); const f = Finder.find(); if (f && f.s > .69) { io.q = f.q; io.rot = f.r; io.sure = true; } else { io.sure = false; if (!io.q || !drag) io.q = [[.2, .35], [.8, .35], [.8, .75], [.2, .75]].map(flip); } }
+function setup(byHand) { mute(); run.on = false; io.hand = !!byHand; io.sure = false; io.go = 0; seeking = 0; io.from = clock(); show('set'); for (const k of ['done', 'rot', 'off', 'hint']) $(k).hidden = !byHand; $('say').textContent = byHand ? 'on middle C' : 'Show me the keys'; $('dot').hidden = !byHand; if (!io.q) io.q = [[.2, .35], [.8, .35], [.8, .75], [.2, .75]]; requestAnimationFrame(setTick); }
+function auto() {                        // look for the keys; a good match is used straight away
+  Finder.grab($('vid')); let f = null; if (store.get('rear') && Finder.score(io.q) > .6) { f = Finder.refine(io.q, .01); f.r = io.rot; } if (!f || f.s < .66) f = Finder.find();
+  if (f && f.s > .69) { io.q = f.q; io.rot = f.r; io.sure = true; io.good = f.s; if (!io.hand) io.go = clock() + .7; }
+}
+function start() { Object.assign(view, { zoom: 1, x: 0, y: 0 }); store.set('rear', io.q); store.set('rearRot', io.rot); io.touched = false; looked = clock() + 2; back(); }
 function fit() { const v = $('vid'), a = v.videoWidth / v.videoHeight || 16 / 9, w = Math.min(innerWidth, innerHeight * a), h = w / a; return [(innerWidth - w) / 2, (innerHeight - h) / 2, w, h]; }
 function setTick(ts) {
   if ($('set').hidden) return; requestAnimationFrame(setTick); const r = Math.min(2, devicePixelRatio || 1); if (sc.width !== Math.round(innerWidth * r) || sc.height !== Math.round(innerHeight * r)) { sc.width = Math.round(innerWidth * r); sc.height = Math.round(innerHeight * r); }
-  if (!io.sure && !drag && !io.touched && ts - seeking > 1500) { seeking = ts; auto(); }                    // keep looking while the phone is being placed
+  if (!io.sure && !drag && !io.touched && ts - seeking > 900) { seeking = ts + 1; setTimeout(auto, 30); }      // keep looking while the phone is being placed
+  if (io.go && clock() > io.go) { io.go = 0; return start(); } if (!io.hand && !io.sure && clock() - io.from > 5) $('hint').hidden = $('off').hidden = false;
   const [x, y, w, h] = fit(); z.setTransform(r, 0, 0, r, 0, 0); z.fillStyle = '#000'; z.fillRect(0, 0, innerWidth, innerHeight); z.save(); if (io.rot) { z.translate(innerWidth, innerHeight); z.rotate(Math.PI); } z.drawImage($('vid'), x, y, w, h); z.restore();
+  if (!io.sure && !io.hand) { const t = ts / 1400 % 1, X0 = x + w * t; const G = z.createLinearGradient(X0 - w * .18, 0, X0, 0); G.addColorStop(0, '#ffd84a00'); G.addColorStop(1, '#ffd84a66'); z.fillStyle = G; z.fillRect(X0 - w * .18, y, w * .18, h); return; }
   const M = homography(FLAT, io.q), P = (a, b) => { const p = flip(apply(M, a, b)); return [x + p[0] * w, y + p[1] * h]; }, poly = a => { z.beginPath(); a.forEach((p, i) => z[i ? 'lineTo' : 'moveTo'](...P(...p))); z.closePath(); };
   z.lineWidth = 1.5; for (let p = 48; p < 72; p++) { const [a, b, c, d] = keyRect(p); poly([[a, b], [a + c, b], [a + c, b + d], [a, b + d]]); if (isBlack(p)) { z.fillStyle = '#4fb8ff55'; z.fill(); } z.strokeStyle = io.sure ? '#ffd84a' : '#f4ecdc'; z.stroke(); }
+  if (!io.hand) return;
   const c = P(kx(60), 5.2); z.beginPath(); z.arc(...c, Math.max(7, w * .013), 0, 7); z.fillStyle = css.R; z.fill(); z.lineWidth = 2; z.strokeStyle = '#120e15'; z.stroke();
   io.q.forEach(q => { const p = flip(q); z.beginPath(); z.arc(x + p[0] * w, y + p[1] * h, 13, 0, 7); z.fillStyle = '#120e1599'; z.fill(); z.strokeStyle = css.ink; z.lineWidth = 3; z.stroke(); });
 }
-sc.addEventListener('pointerdown', e => { const [x, y, w, h] = fit(), m = [e.clientX, e.clientY]; let k = -1, best = 44; io.q.forEach((q, i) => { const p = flip(q), d = Math.hypot(x + p[0] * w - m[0], y + p[1] * h - m[1]); if (d < best) { best = d; k = i; } }); drag = { k, m, q: io.q.map(p => [...p]) }; io.touched = true; try { sc.setPointerCapture(e.pointerId); } catch {} });
+sc.addEventListener('pointerdown', e => { if (!io.hand) return; const [x, y, w, h] = fit(), m = [e.clientX, e.clientY]; let k = -1, best = 44; io.q.forEach((q, i) => { const p = flip(q), d = Math.hypot(x + p[0] * w - m[0], y + p[1] * h - m[1]); if (d < best) { best = d; k = i; } }); drag = { k, m, q: io.q.map(p => [...p]) }; io.touched = true; try { sc.setPointerCapture(e.pointerId); } catch {} });
 sc.addEventListener('pointermove', e => { if (!drag) return; const [, , w, h] = fit(), s = io.rot ? -1 : 1, dx = (e.clientX - drag.m[0]) / w * s, dy = (e.clientY - drag.m[1]) / h * s; io.q = drag.q.map((p, i) => drag.k < 0 || drag.k === i ? [p[0] + dx, p[1] + dy] : p); });
 const drop = () => { if (!drag) return; drag = null; Finder.grab($('vid')); const f = Finder.refine(io.q, .015); if (f.s > .66) { io.q = f.q; io.sure = true; } };   // snaps on when close enough
 sc.addEventListener('pointerup', drop); sc.addEventListener('pointercancel', drop);
 $('rot').onclick = () => { io.rot ^= 1; io.q = io.q.map(p => [1 - p[0], 1 - p[1]]); io.touched = true; };
-$('done').onclick = () => { Object.assign(view, { zoom: 1, x: 0, y: 0 }); saveView(); store.set('rear', io.q); store.set('rearRot', io.rot); io.touched = false; back(); };
+$('done').onclick = () => { Finder.grab($('vid')); io.good = Finder.score(io.q); start(); };
 $('off').onclick = () => { io.drawn = true; io.touched = false; $('vid').srcObject?.getVideoTracks().forEach(t => t.stop()); io.cam = false; back(); };
-function back() { if (run.ex && run.song && run.resume === run.song) { show('play'); run.on = true; load(run.ex); } else practise(); run.resume = run.song; }
+function back() { if (run.ex && run.resume === run.base) { show('play'); run.on = true; adapt(); load(run.ex); } else practise(); run.resume = run.base; }
 
 addEventListener('resize', () => { size(); if (!$('home').hidden) home(); }); size(); home(); requestAnimationFrame(tick);
