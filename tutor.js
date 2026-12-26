@@ -25,7 +25,7 @@ class Tutor {
     let i = this.start !== null ? this.start : -1;
     if (i < 0 || this.lv[i] >= LEARNED) { const k = this.lv.findIndex((l, j) => l < LEARNED && j >= Math.max(0, i)); i = k >= 0 ? k : this.lv.findIndex(l => l < LEARNED); }
     if (i < 0) return this.last = { a: 0, b: N, L: true, R: true, tempo: 1, kind: 'whole' };
-    const b = this.phrase(i), lv = this.lv[i], r = this.has(i, b, 1), l = this.has(i, b, 0), ex = { a: i, b, L: true, R: true, tempo: 0, kind: 'learn' };
+    const b = this.phrase(i), lv = this.lv[i], r = this.has(i, b, 1), l = this.has(i, b, 0), solo = !r || !l, ex = { a: i, b, L: l > 0, R: r > 0, tempo: 0, kind: 'learn', ...(solo && { solo }) };
     if (lv === 0) { ex.listen = true; if (r && l) ex.L = false; }                       // right hand first, always
     else if (lv === 2 && r && l && this.intro !== i) { ex.listen = true; ex.R = false; }   // then the left hand is introduced
     else if (lv === 1 && r && l) ex.L = false;
@@ -35,7 +35,7 @@ class Tutor {
   }
   // r = {acc: 0..1 clean steps, flow: 0..1 without hesitation, bars: {bar: mistakes}}
   result(ex, r, now = Date.now()) {
-    if (ex.listen) { if (ex.R) this.raise(ex, 1); else this.intro = ex.a; return; }
+    if (ex.listen) { if (ex.R || ex.solo) this.raise(ex, 1); else this.intro = ex.a; return; }
     const sc = r.acc * .75 + r.flow * .25; this.skill += (sc - this.skill) * .22;
     this.tries = this.last && ex.a === this.was ? (this.tries || 0) + 1 : 0; this.was = ex.a;
     const good = r.acc >= Math.max(.74, .88 - this.tries * .015), great = r.acc >= .96 && r.flow > .8;
@@ -47,7 +47,7 @@ class Tutor {
       if (ex.tempo) {
         if (ex.tempo >= (this.skill > .72 ? .9 : .7)) this.learned(ex, now); else { this.raise(ex, 5); this.spd = Math.min(1, ex.tempo + (great ? .25 : .15)); if (this.spd > .9) this.spd = 1; }
       } else {
-        const to = ex.R && ex.L ? 4 : ex.R ? 2 : 3; this.raise(ex, to);
+        const to = ex.solo || ex.R && ex.L ? 4 : ex.R ? 2 : 3; this.raise(ex, to);
       }
     } else {
       this.fails++;
