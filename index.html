@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Vika</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Learn any piano song: your own keys light up on screen, and Vika listens and adapts to you.">
+<meta name="theme-color" content="#120e15">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Vika">
+<style>
+@font-face{font-family:Marcellus;src:url(fonts/marcellus.woff2) format('woff2');font-display:swap}
+@font-face{font-family:Figtree;font-weight:300 900;src:url(fonts/figtree.woff2) format('woff2');font-display:swap}
+/* Night piece: plum-black ground, pale moon. Yellow = right hand, blue = left hand, everywhere. One palette in both themes. */
+:root{color-scheme:dark;--bg:#120e15;--ink:#f4ecdc;--dim:#9c90a0;--line:#3a3040;--R:#ffd84a;--L:#4fb8ff;--bad:#ff4d5e}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font:500 16px/1.4 Figtree,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;min-width:44px;min-height:44px;display:inline-grid;place-items:center;cursor:pointer;border-radius:22px;touch-action:manipulation}
+button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block}
+.screen{position:fixed;inset:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<radialGradient id="mg" cx=".42" cy=".38" r=".7"><stop offset="0" stop-color="#fff8e6"/><stop offset=".7" stop-color="#f0e2c4"/><stop offset="1" stop-color="#cdb998"/></radialGradient>
+<radialGradient id="halo"><stop offset=".5" stop-color="#f4e6c8" stop-opacity=".3"/><stop offset="1" stop-color="#f4e6c8" stop-opacity="0"/></radialGradient>
+<symbol id="ear" viewBox="0 0 24 24"><path d="M7 10a5 5 0 1 1 10 0c0 4-4 4.5-4 8a3 3 0 0 1-5.5 1.5M10 10a2 2 0 1 1 3.5 1.300"/></symbol>
+<symbol id="hand" viewBox="0 0 24 24"><path d="M8.5 13V5.5a1.5 1.5 0 0 1 3 0V11m0-1V4a1.5 1.5 0 0 1 3 0v7m0-5.5a1.5 1.5 0 0 1 3 0V12m0-3.5a1.5 1.5 0 0 1 3 0V15c0 4-2.5 6.5-6 6.5-3 0-4.5-1.200-6-3.5l-3.700-5a1.5 1.5 0 0 1 2.300-1.900L8.5 13"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="cam" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2.5L9 4h6l1.5 2H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></symbol>
+<symbol id="nocam" viewBox="0 0 24 24"><path d="M9 6l1-2h4l2 2h3a2 2 0 0 1 2 2v8M17 19H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2M3 3l18 18"/></symbol>
+<symbol id="wand" viewBox="0 0 24 24"><path d="M4 20L15 9M18 3v4M16 5h4M20 12v3M18.5 13.5h3M9 3v3M7.5 4.5h3"/></symbol>
+<symbol id="ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="turn" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.300L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.300L4 15M4 20v-5h5"/></symbol>
+<symbol id="skip" viewBox="0 0 24 24"><path d="M5 6l7 6-7 6zM13 6l7 6-7 6z"/></symbol>
+<symbol id="bin" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+<symbol id="prev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol><symbol id="next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol><symbol id="plus" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></symbol>
+<symbol id="wait" viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></symbol>
+</defs></svg>
+
+<style>
+#home{overflow:hidden;background:radial-gradient(90% 80% at 50% 32%,#3a2a45 0,#1f1726 45%,var(--bg) 100%)}
+#rail{position:absolute;inset:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+#rail::-webkit-scrollbar{display:none}
+.song{flex:0 0 100%;scroll-snap-align:center;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto auto;justify-items:center;padding:max(14px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+.moon{height:100%;aspect-ratio:1;max-width:min(100%,74vw);max-height:min(56vh,420px);align-self:center;border-radius:50%;padding:0}
+.moon svg{width:100%;height:100%;overflow:visible;display:block}
+.moon:active svg{transform:scale(.97)}
+.song h1{font:400 clamp(28px,5.5vw,46px)/1.05 Marcellus,Georgia,serif;margin:6px 0 2px;text-align:center;text-wrap:balance}
+.song p{margin:0;color:var(--dim);text-align:center}
+.keys{width:min(100%,900px);height:clamp(52px,15vh,96px);margin-top:12px;display:block;touch-action:pan-x;cursor:pointer}
+.nav{position:absolute;top:38%;z-index:2;color:var(--ink)}#hp{left:8px}#hn{right:8px}
+.bin{position:absolute;color:var(--dim)}.bin.sure{color:var(--bad)}
+#note{position:absolute;left:0;right:0;top:max(12px,env(safe-area-inset-top));text-align:center;z-index:3;padding:0 96px}
+#note a,#note span{display:inline-block;background:#f4ecdc;color:#1b1420;border-radius:18px;padding:8px 16px;text-decoration:none}
+</style>
+<main class="screen" id="home">
+  <div id="note" hidden></div>
+  <button class="nav" id="hp" aria-label="Previous song"><svg class="i"><use href="#prev"/></svg></button>
+  <div id="rail"></div>
+  <button class="nav" id="hn" aria-label="Next song"><svg class="i"><use href="#next"/></svg></button>
+  <input type="file" id="file" hidden>
+</main>
+
+<style>
+#play{background:var(--bg)}
+#play canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+#cv{touch-action:none}
+.bar{position:absolute;top:max(4px,env(safe-area-inset-top));left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.bar>*{pointer-events:auto}
+.pill{display:flex;align-items:center;background:#1d1722;border-radius:22px}
+.pill button{color:#6f6474}.pill button[aria-pressed=true]{color:var(--c,var(--ink))}
+#mL svg{transform:scaleX(-1)}#mL{--c:var(--L)}#mR{--c:var(--R)}
+#tp{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;display:grid;place-items:center}
+#auto{color:#6f6474}#auto[aria-pressed=true]{color:var(--ink)}
+.side{display:flex;background:#1d1722;border-radius:22px}
+@media(max-width:430px){.bar button{min-width:40px}#tp{min-width:44px}}
+#pass{position:absolute;right:max(10px,env(safe-area-inset-right));top:calc(max(4px,env(safe-area-inset-top)) + 54px);width:56px;height:56px;background:#f4ecdc22;border-radius:50%}
+#card{position:absolute;inset:0;display:grid;place-items:center;background:#120e15d9;border-radius:0;width:100%}
+#card svg.r{width:min(46vh,46vw,230px);overflow:visible}
+</style>
+<section class="screen" id="play" hidden>
+  <canvas id="bg"></canvas><canvas id="gl"></canvas><canvas id="cv"></canvas>
+  <div class="bar">
+    <div class="side"><button id="quit" aria-label="Close"><svg class="i"><use href="#x"/></svg></button></div>
+    <div class="pill" role="group" aria-label="Exercise">
+      <button id="bk" aria-label="Previous phrase" hidden><svg class="i"><use href="#prev"/></svg></button>
+      <button id="mE" aria-label="Listen"><svg class="i"><use href="#ear"/></svg></button>
+      <button id="mL" aria-label="Left hand"><svg class="i"><use href="#hand"/></svg></button>
+      <button id="mR" aria-label="Right hand"><svg class="i"><use href="#hand"/></svg></button>
+      <button id="slow" aria-label="Slower" hidden><svg class="i"><use href="#minus"/></svg></button>
+      <span id="tp"></span>
+      <button id="fast" aria-label="Faster" hidden><svg class="i"><use href="#plus"/></svg></button>
+      <button id="fw" aria-label="Next phrase" hidden><svg class="i"><use href="#next"/></svg></button>
+    </div>
+    <div class="side"><button id="auto" aria-label="Tutor chooses" aria-pressed="true"><svg class="i"><use href="#wand"/></svg></button><button id="recam" aria-label="Match the keyboard"><svg class="i"><use href="#cam"/></svg></button></div>
+  </div>
+  <button id="pass" aria-label="Skip this note" hidden><svg class="i"><use href="#skip"/></svg></button>
+  <button id="card" aria-label="Continue" hidden></button>
+</section>
+
+<style>
+#set{background:#000}#set canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#set .b{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:10px}
+#set .b button{width:56px;height:56px;border-radius:50%;background:#120e15cc}
+#set .l{left:max(14px,env(safe-area-inset-left))}#set .r{right:max(14px,env(safe-area-inset-right))}
+#set #done{background:var(--ink);color:#1b1420}
+#hint{position:absolute;top:max(14px,env(safe-area-inset-top));left:0;right:0;text-align:center;pointer-events:none}
+#hint span{display:inline-flex;gap:9px;align-items:center;background:#120e15d9;padding:8px 16px;border-radius:20px}
+#hint i{width:14px;height:14px;border-radius:50%;background:var(--R)}
+</style>
+<section class="screen" id="set" hidden>
+  <canvas id="sc"></canvas><div id="hint"><span><i></i>on middle C</span></div>
+  <div class="b l"><button id="off" aria-label="Use drawn keys"><svg class="i"><use href="#nocam"/></svg></button><button id="rot" aria-label="Turn the picture"><svg class="i"><use href="#turn"/></svg></button></div>
+  <div class="b r"><button id="done" aria-label="Done"><svg class="i"><use href="#ok"/></svg></button></div>
+</section>
+<video id="vid" playsinline muted style="position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none;left:0;bottom:0"></video>
+
+<script src="songs.js"></script><script src="ear.js"></script><script src="keys.js"></script><script src="tutor.js"></script><script src="app.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
+</body></html>
