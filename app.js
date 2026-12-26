@@ -4,7 +4,7 @@ const clock = () => performance.now() / 1000, col = h => h ? css.R : css.L;
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('pt:' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('pt:' + k, JSON.stringify(v)); } catch {} }, del(k) { try { localStorage.removeItem('pt:' + k); } catch {} } };
 
 // ---------- saving: everything stays in this browser ----------
-const songs = [MOON]; for (const id of store.get('ids') || []) { const s = store.get('song:' + id); if (s) songs.push(s); }
+const songs = [CLAIR]; for (const id of store.get('ids') || []) { const s = store.get('song:' + id); if (s) songs.push(s); }
 const tutors = {}, tutorOf = s => tutors[s.id] ||= new Tutor(s, store.get('prog:' + s.id));
 const keep = () => { const s = run.song, v = tutorOf(s).save(); store.set('prog:' + s.id, v); };
 
@@ -19,7 +19,7 @@ function moonSvg(f, add) {               // f = share of the song learned: the m
 let at = 0;
 function home() {
   $('rail').innerHTML = songs.map((s, i) => `<article class="song"><button class="moon" data-i="${i}" aria-label="Practise ${esc(s.title)}">${moonSvg(tutorOf(s).progress)}</button><div><h1>${esc(s.title)}</h1><p>${esc(s.by) || '&nbsp;'}</p></div><canvas class="keys" data-i="${i}" role="img" aria-label="${Math.round(tutorOf(s).progress * 100)}% learned. Tap to choose where to start."></canvas>${i ? `<button class="bin" data-i="${i}" aria-label="Delete song" style="right:auto;top:auto;transform:translate(min(40vw,300px),8px)"><svg class="i"><use href="#bin"/></svg></button>` : ''}</article>`).join('')
-    + `<article class="song"><button class="moon" id="add" aria-label="Add a song">${moonSvg(0, 1)}</button><div><h1 id="addt">Add a song</h1><p>MIDI or MusicXML file</p></div><p style="font-size:13px;margin-top:20px">Piano sound: Alexander Holm, CC BY 3.0. Moonlight score: Craig Stuart Sapp.</p></article>`;
+    + `<article class="song"><button class="moon" id="add" aria-label="Add a song">${moonSvg(0, 1)}</button><div><h1 id="addt">Add a song</h1><p>MIDI or MusicXML file</p></div><p style="font-size:13px;margin-top:20px">Piano sound: Alexander Holm, CC BY 3.0. Clair de Lune score: Mutopia Project.</p></article>`;
   document.querySelectorAll('.keys').forEach(drawKeys);
   $('rail').scrollLeft = at * $('rail').clientWidth; arrows();
 }
@@ -185,7 +185,7 @@ function paint(now) {
     for (const s of run.steps) for (const i of s.ids) { const n = S.n[i], d = run.pos - n[0]; if (d >= 0 && d < Math.min(n[1], S.q * 2)) { if (run.ex.listen || !s.hit.has(n[2])) hot.set(n[2], n); } else if (d < 0 && d > -S.q * .7 && !soon.has(n[2])) soon.set(n[2], n); }
   } else if (go) {
     const s = run.steps[run.k], nx = run.steps[run.k + 1]; if (s) for (const i of s.ids) if (!s.hit.has(S.n[i][2])) hot.set(S.n[i][2], S.n[i]);
-    for (const q of run.steps.slice(Math.max(0, run.k - 16), run.k)) for (const i of q.ids) { const n = S.n[i]; if (s && n[1] > S.q && n[0] + n[1] > s.t && !hot.has(n[2])) hold.set(n[2], n); }   // keep these down
+    for (const q of run.steps.slice(Math.max(0, run.k - 16), run.k)) for (const i of q.ids) { const n = S.n[i]; if (s && n[1] > S.q && n[0] + n[1] > s.t && !hot.has(n[2]) && s.ids.every(j => S.n[j][3] !== n[3] || Math.abs(S.n[j][2] - n[2]) <= 14)) hold.set(n[2], n); }   // keep these down
     if (nx) for (const i of nx.ids) if (!hot.has(S.n[i][2])) soon.set(S.n[i][2], S.n[i]);
   }
   const pulse = .62 + .16 * Math.sin(now * 5);

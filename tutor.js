@@ -7,7 +7,7 @@ class Tutor {
     const s = saved && saved.lv && saved.lv.length === n ? saved : {};
     this.lv = s.lv ? [...s.lv] : Array(n).fill(0); this.due = s.due ? [...s.due] : Array(n).fill(0); this.gap = s.gap ? [...s.gap] : Array(n).fill(0);
     this.skill = s.skill ?? .4; this.len = s.len || 2; this.spd = s.spd || .55; this.t = s.t || 0;
-    this.queue = []; this.fails = 0; this.reviews = 0; this.start = null; this.last = null;
+    this.queue = []; this.intro = -1; this.fails = 0; this.reviews = 0; this.start = null; this.last = null;
   }
   save() { return { lv: this.lv, due: this.due, gap: this.gap, skill: +this.skill.toFixed(3), len: this.len, spd: +this.spd.toFixed(2), t: this.t = Date.now() }; }
   get progress() { return this.lv.reduce((a, b) => a + b, 0) / (LEARNED * this.lv.length); }
@@ -26,15 +26,16 @@ class Tutor {
     if (i < 0 || this.lv[i] >= LEARNED) { const k = this.lv.findIndex((l, j) => l < LEARNED && j >= Math.max(0, i)); i = k >= 0 ? k : this.lv.findIndex(l => l < LEARNED); }
     if (i < 0) return this.last = { a: 0, b: N, L: true, R: true, tempo: 1, kind: 'whole' };
     const b = this.phrase(i), lv = this.lv[i], r = this.has(i, b, 1), l = this.has(i, b, 0), ex = { a: i, b, L: true, R: true, tempo: 0, kind: 'learn' };
-    if (lv === 0) ex.listen = true;
+    if (lv === 0) { ex.listen = true; if (r && l) ex.L = false; }                       // right hand first, always
+    else if (lv === 2 && r && l && this.intro !== i) { ex.listen = true; ex.R = false; }   // then the left hand is introduced
     else if (lv === 1 && r && l) ex.L = false;
-    else if (lv === 2 && r && l > 0 && !(this.skill > .62 && l <= (b - i) * 2)) ex.R = false;   // a few bass notes need no separate round for a good player
+    else if (lv === 2 && r && l) ex.R = false;
     else if (lv >= 4) ex.tempo = this.spd;
     return this.last = ex;
   }
   // r = {acc: 0..1 clean steps, flow: 0..1 without hesitation, bars: {bar: mistakes}}
   result(ex, r, now = Date.now()) {
-    if (ex.listen) { this.raise(ex, 1); return; }
+    if (ex.listen) { if (ex.R) this.raise(ex, 1); else this.intro = ex.a; return; }
     const sc = r.acc * .75 + r.flow * .25; this.skill += (sc - this.skill) * .22;
     this.tries = this.last && ex.a === this.was ? (this.tries || 0) + 1 : 0; this.was = ex.a;
     const good = r.acc >= Math.max(.74, .88 - this.tries * .015), great = r.acc >= .96 && r.flow > .8;
@@ -46,7 +47,7 @@ class Tutor {
       if (ex.tempo) {
         if (ex.tempo >= (this.skill > .72 ? .9 : .7)) this.learned(ex, now); else { this.raise(ex, 5); this.spd = Math.min(1, ex.tempo + (great ? .25 : .15)); if (this.spd > .9) this.spd = 1; }
       } else {
-        const to = ex.R && ex.L ? 4 : ex.R ? 2 : 3; this.raise(ex, great && this.skill > .8 ? Math.min(4, to + 1) : to);
+        const to = ex.R && ex.L ? 4 : ex.R ? 2 : 3; this.raise(ex, to);
       }
     } else {
       this.fails++;

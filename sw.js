@@ -1,5 +1,5 @@
 // Keeps Vika on the phone so it works offline. Change VERSION with every update.
-const VERSION = 'vika-v2';
+const VERSION = 'vika-v3';
 const FILES = ["./", "index.html", "songs.js", "ear.js", "keys.js", "tutor.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "fonts/marcellus.woff2", "fonts/figtree.woff2", "a/24.mp3", "a/27.mp3", "a/30.mp3", "a/33.mp3", "a/36.mp3", "a/39.mp3", "a/42.mp3", "a/45.mp3", "a/48.mp3", "a/51.mp3", "a/54.mp3", "a/57.mp3", "a/60.mp3", "a/63.mp3", "a/66.mp3", "a/69.mp3", "a/72.mp3", "a/75.mp3", "a/78.mp3", "a/81.mp3", "a/84.mp3", "a/87.mp3", "a/90.mp3", "a/93.mp3", "a/96.mp3"];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('vika-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
