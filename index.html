@@ -27,6 +27,9 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 <radialGradient id="halo"><stop offset=".5" stop-color="#f4e6c8" stop-opacity=".3"/><stop offset="1" stop-color="#f4e6c8" stop-opacity="0"/></radialGradient>
 <symbol id="ear" viewBox="0 0 24 24"><path d="M7 10a5 5 0 1 1 10 0c0 4-4 4.5-4 8a3 3 0 0 1-5.5 1.5M10 10a2 2 0 1 1 3.5 1.300"/></symbol>
 <symbol id="hand" viewBox="0 0 24 24"><path d="M8.5 13V5.5a1.5 1.5 0 0 1 3 0V11m0-1V4a1.5 1.5 0 0 1 3 0v7m0-5.5a1.5 1.5 0 0 1 3 0V12m0-3.5a1.5 1.5 0 0 1 3 0V15c0 4-2.5 6.5-6 6.5-3 0-4.5-1.200-6-3.5l-3.700-5a1.5 1.5 0 0 1 2.300-1.900L8.5 13"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14" stroke-width="3.4"/></symbol>
+<symbol id="go" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></symbol>
+<symbol id="i-first" viewBox="0 0 24 24"><path d="M6 5v14M19 5l-9 7 9 7z"/></symbol>
 <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 <symbol id="cam" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2.5L9 4h6l1.5 2H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></symbol>
 <symbol id="nocam" viewBox="0 0 24 24"><path d="M9 6l1-2h4l2 2h3a2 2 0 0 1 2 2v8M17 19H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2M3 3l18 18"/></symbol>
@@ -50,7 +53,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .moon:active svg{transform:scale(.97)}
 .song h1{font:400 clamp(28px,5.5vw,46px)/1.05 Marcellus,Georgia,serif;margin:6px 0 2px;text-align:center;text-wrap:balance}
 .song p{margin:0;color:var(--dim);text-align:center}
-.keys{width:min(100%,900px);height:clamp(52px,15vh,96px);margin-top:12px;display:block;touch-action:pan-x;cursor:pointer}
+.keys{width:min(100%,900px);height:clamp(52px,15vh,96px);margin-top:12px;display:block}
 .nav{position:absolute;top:38%;z-index:2;color:var(--ink)}#hp{left:8px}#hn{right:8px}
 .bin{position:absolute;color:var(--dim)}.bin.sure{color:var(--bad)}
 #note{position:absolute;left:0;right:0;top:max(12px,env(safe-area-inset-top));text-align:center;z-index:3;padding:0 96px}
@@ -76,34 +79,31 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .bar{position:absolute;top:max(4px,env(safe-area-inset-top));left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:center;pointer-events:none}
 .bar>*{pointer-events:auto}
 .pill{display:flex;align-items:center;background:#1d1722;border-radius:22px}
-.pill button{color:#6f6474}.pill button[aria-pressed=true]{color:var(--c,var(--ink))}
+.pill button{transition:background .15s,color .15s}.pill button:active{background:var(--ink);color:#1b1420!important}.pill button:disabled{opacity:.28}
+#mL,#mR,#mE{color:#6f6474}#mL[aria-pressed=true],#mR[aria-pressed=true],#mE[aria-pressed=true]{color:var(--c,var(--ink))}
 #mL svg{transform:scaleX(-1)}#mL{--c:var(--L)}#mR{--c:var(--R)}
-#tp{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;display:grid;place-items:center}
-#auto{color:#6f6474}#auto[aria-pressed=true]{color:var(--ink)}
-.side{display:flex;background:#1d1722;border-radius:22px}
-@media(max-width:430px){.bar button{min-width:40px}#tp{min-width:44px}}
-#pass{position:absolute;right:max(10px,env(safe-area-inset-right));top:calc(max(4px,env(safe-area-inset-top)) + 54px);width:56px;height:56px;background:#f4ecdc22;border-radius:50%}
+#pz.lit{background:var(--R);color:#1b1420}
+#tp,#cnt{font-weight:700;font-variant-numeric:tabular-nums;text-align:center}#tp{min-width:52px}#cnt{min-width:46px;white-space:nowrap}
+.try{animation:try 1.1s ease-in-out infinite}@keyframes try{50%{background:#f4ecdc;color:#1b1420}}
+#toast{position:absolute;left:0;right:0;top:28%;text-align:center;font-size:52px;font-weight:700;line-height:1;color:var(--ink);text-shadow:0 0 18px #120e15,0 0 6px #120e15;opacity:0;pointer-events:none}
+#toast span{display:inline-block;background:#120e15e6;border-radius:26px;padding:10px 24px 12px}
+#toast.on{animation:pop 1.1s ease-out}@keyframes pop{0%{opacity:0;transform:scale(.7)}12%,65%{opacity:1;transform:none}100%{opacity:0}}
+@media(max-width:640px){.bar{flex-wrap:wrap;justify-content:center;gap:6px}}
+@media(prefers-reduced-motion:reduce){#toast.on{opacity:1}.try{outline:3px solid var(--ink);outline-offset:-3px}}
 #card{position:absolute;inset:0;display:grid;place-items:center;background:#120e15d9;border-radius:0;width:100%}
 #card svg.r{width:min(46vh,46vw,230px);overflow:visible}
 </style>
 <section class="screen" id="play" hidden>
   <canvas id="bg"></canvas><canvas id="cv"></canvas>
-  <div class="bar">
-    <div class="side"><button id="quit" aria-label="Close"><svg class="i"><use href="#x"/></svg></button></div>
-    <div class="pill" role="group" aria-label="Exercise">
-      <button id="bk" aria-label="Previous phrase" hidden><svg class="i"><use href="#prev"/></svg></button>
-      <button id="mE" aria-label="Listen"><svg class="i"><use href="#ear"/></svg></button>
-      <button id="mL" aria-label="Left hand"><svg class="i"><use href="#hand"/></svg></button>
-      <button id="mR" aria-label="Right hand"><svg class="i"><use href="#hand"/></svg></button>
-      <button id="slow" aria-label="Slower" hidden><svg class="i"><use href="#minus"/></svg></button>
-      <span id="tp"></span>
-      <button id="fast" aria-label="Faster" hidden><svg class="i"><use href="#plus"/></svg></button>
-      <button id="fw" aria-label="Next phrase" hidden><svg class="i"><use href="#next"/></svg></button>
-    </div>
-    <div class="side"><button id="auto" aria-label="Tutor chooses" aria-pressed="true"><svg class="i"><use href="#wand"/></svg></button><button id="recam" aria-label="Match the keyboard"><svg class="i"><use href="#cam"/></svg></button></div>
+  <div class="bar" id="bar">
+    <div class="pill"><button id="quit" aria-label="Close"><svg class="i"><use href="#x"/></svg></button></div>
+    <div class="pill"><button id="first" aria-label="From the start"><svg class="i"><use href="#i-first"/></svg></button><button id="bk" aria-label="Previous note"><svg class="i"><use href="#prev"/></svg></button><button id="pz" aria-label="Pause"><svg class="i"><use href="#pause"/></svg></button><button id="fw" aria-label="Next note"><svg class="i"><use href="#next"/></svg></button></div>
+    <div class="pill"><button id="less" aria-label="Fewer notes"><svg class="i"><use href="#minus"/></svg></button><span id="cnt" role="status"></span><button id="more" aria-label="More notes"><svg class="i"><use href="#plus"/></svg></button></div>
+    <div class="pill"><button id="mL" aria-label="Left hand"><svg class="i"><use href="#hand"/></svg></button><button id="mR" aria-label="Right hand"><svg class="i"><use href="#hand"/></svg></button></div>
+    <div class="pill"><button id="mE" aria-label="Listen"><svg class="i"><use href="#ear"/></svg></button><button id="tp"></button><button id="recam" aria-label="Match the keyboard"><svg class="i"><use href="#cam"/></svg></button></div>
   </div>
+  <div id="toast" aria-live="polite"></div>
   <button id="pull" aria-label="Pull to resize the camera and the notes"></button>
-  <button id="pass" aria-label="Skip this note" hidden><svg class="i"><use href="#skip"/></svg></button>
   <button id="card" aria-label="Continue" hidden></button>
 </section>
 

@@ -6,7 +6,7 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem('pt:' + k)
 // ---------- saving: everything stays in this browser ----------
 const BUILT = [ELISE, CLAIR], songs = [...BUILT]; for (const id of store.get('ids') || []) { const s = store.get('song:' + id); if (s) songs.push(s); }
 const tutors = {}, tutorOf = s => tutors[s.id] ||= new Tutor(s, store.get('prog:' + s.id));
-const keep = () => { const s = run.song, v = tutorOf(s).save(); store.set('prog:' + s.id, v); };
+const keep = () => { const s = run.base, v = tutorOf(s).save(); store.set('prog:' + s.id, v); };
 
 // ---------- home ----------
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -18,7 +18,7 @@ function moonSvg(f, add) {               // f = share of the song learned: the m
 }
 let at = 0;
 function home() {
-  $('rail').innerHTML = songs.map((s, i) => `<article class="song"><button class="moon" data-i="${i}" aria-label="Practise ${esc(s.title)}">${moonSvg(tutorOf(s).progress)}</button><div><h1>${esc(s.title)}</h1><p>${esc(s.by) || '&nbsp;'}</p></div><canvas class="keys" data-i="${i}" role="img" aria-label="${Math.round(tutorOf(s).progress * 100)}% learned. Tap to choose where to start."></canvas>${i >= BUILT.length ? `<button class="bin" data-i="${i}" aria-label="Delete song" style="right:auto;top:auto;transform:translate(min(40vw,300px),8px)"><svg class="i"><use href="#bin"/></svg></button>` : ''}</article>`).join('')
+  $('rail').innerHTML = songs.map((s, i) => `<article class="song"><button class="moon" data-i="${i}" aria-label="Practise ${esc(s.title)}">${moonSvg(tutorOf(s).progress)}</button><div><h1>${esc(s.title)}</h1><p>${esc(s.by) || '&nbsp;'}</p></div><canvas class="keys" data-i="${i}" role="img" aria-label="${Math.round(tutorOf(s).progress * 100)}% learned"></canvas>${i >= BUILT.length ? `<button class="bin" data-i="${i}" aria-label="Delete song" style="right:auto;top:auto;transform:translate(min(40vw,300px),8px)"><svg class="i"><use href="#bin"/></svg></button>` : ''}</article>`).join('')
     + `<article class="song"><button class="moon" id="add" aria-label="Add a song">${moonSvg(0, 1)}</button><div><h1 id="addt">Add a song</h1><p>MIDI or MusicXML file</p></div><p style="font-size:13px;margin-top:20px">Piano sound: Alexander Holm, CC BY 3.0. Scores: Mutopia Project.</p></article>`;
   document.querySelectorAll('.keys').forEach(drawKeys);
   $('rail').scrollLeft = at * $('rail').clientWidth; arrows();
@@ -27,17 +27,15 @@ const arrows = () => { $('hp').style.visibility = at ? '' : 'hidden'; $('hn').st
 const slide = d => { $('rail').scrollTo({ left: (at + d) * $('rail').clientWidth, behavior: 'smooth' }); };
 function drawKeys(c) {                   // one piano key per bar; it lights up as the bar is learned
   const s = songs[c.dataset.i], T = tutorOf(s), n = s.bars.length, w = c.clientWidth, h = c.clientHeight, r = devicePixelRatio || 1; c.width = w * r; c.height = h * r; const g = c.getContext('2d'); g.scale(r, r);
-  const kw = w / n, from = T.start; g.fillStyle = '#2a2131'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < n; i++) { const f = T.lv[i] / LEARNED, a = [74, 60, 85], b = [248, 236, 208]; g.fillStyle = `rgb(${a.map((v, k) => v + (b[k] - v) * f | 0)})`; g.fillRect(i * kw + .5, 0, Math.max(1, kw - 1), h - (i === from ? 0 : 6)); }
+  const kw = w / n; g.fillStyle = '#2a2131'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) { const f = T.lv[i] / LEARNED, a = [74, 60, 85], b = [248, 236, 208]; g.fillStyle = `rgb(${a.map((v, k) => v + (b[k] - v) * f | 0)})`; g.fillRect(i * kw + .5, 0, Math.max(1, kw - 1), h); }
   if (kw > 5) { g.fillStyle = '#120e15'; for (let i = 0; i < n - 1; i++) if (![2, 6].includes(i % 7)) g.fillRect((i + 1) * kw - kw * .28, 0, kw * .56, h * .52); }
-  if (from !== null) { g.fillStyle = css.R; g.beginPath(); const x = (from + .5) * kw; g.arc(clamp(x, 6, w - 6), h - 8, 5, 0, 7); g.fill(); }
 }
 $('rail').addEventListener('scroll', () => { at = Math.round($('rail').scrollLeft / ($('rail').clientWidth || 1)); arrows(); }, { passive: true });
 $('hp').onclick = () => slide(-1); $('hn').onclick = () => slide(1);
 $('rail').addEventListener('click', e => {
-  const m = e.target.closest('.moon'), k = e.target.closest('.keys'), b = e.target.closest('.bin');
+  const m = e.target.closest('.moon'), b = e.target.closest('.bin');
   if (m && m.id === 'add') $('file').click(); else if (m) begin(songs[m.dataset.i]);
-  else if (k) { const T = tutorOf(songs[k.dataset.i]), i = clamp(Math.floor(e.offsetX / k.clientWidth * T.lv.length), 0, T.lv.length - 1); T.start = T.start === i ? null : i; T.queue = []; drawKeys(k); }
   else if (b) { if (!b.classList.contains('sure')) { b.classList.add('sure'); setTimeout(() => b.classList.remove('sure'), 2500); return; } const s = songs.splice(b.dataset.i, 1)[0]; store.del('song:' + s.id); store.del('prog:' + s.id); store.set('gone:' + s.id, 1); store.set('ids', songs.slice(BUILT.length).map(x => x.id)); at = Math.max(0, at - 1); home(); }
 });
 async function addFile(f) {
@@ -76,7 +74,7 @@ const mute = () => { voices.forEach(s => { try { s.stop(); } catch {} }); voices
 // ---------- practice ----------
 const run = { on: false, song: null, ex: null, auto: true, steps: [], k: 0, pos: 0, phase: '', flash: {}, glow: {} };
 async function begin(song) {
-  run.song = run.base = song; run.fitKey = null; if (!song.n[0][4] || song.n.some(n => !n[4])) fingering(song);
+  run.song = run.base = song; run.fitKey = null; run.fits = {}; if (!song.n[0][4] || song.n.some(n => !n[4])) fingering(song);
   await media(); const none = !io.cam && !io.mic; say(none ? 'blocked' : ''); if (none && !io.told) { io.told = true; return; }   // say why once; a second tap plays with drawn keys
   try { io.wl = await navigator.wakeLock?.request('screen'); } catch {}
   if (io.cam && !io.drawn) { await frame1(); return setup(); }
@@ -84,7 +82,7 @@ async function begin(song) {
 }
 const frame1 = async () => { for (let i = 0; i < 60 && !$('vid').videoWidth; i++) await new Promise(r => setTimeout(r, 50)); };
 function show(id) { for (const s of ['home', 'play', 'set']) $(s).hidden = s !== id; if (id !== 'play') $('shot').style.visibility = 'hidden'; }
-function practise() { show('play'); run.on = true; run.auto = true; adapt(); load(tutorOf(run.song).next()); }
+function practise() { show('play'); run.on = true; const T = tutorOf(run.base); run.hint = null; load({ b: T.end, L: T.hands.includes('L'), R: T.hands.includes('R'), tempo: T.tempo }); }
 
 // Practise only with the keys the camera can see: anything outside is moved by whole octaves until it fits.
 function seen() {
@@ -92,83 +90,106 @@ function seen() {
   let lo = 60, hi = 60; if (!ok(60)) { lo = hi = [...Array(88).keys()].map(i => i + 21).filter(ok).sort((a, b) => Math.abs(a - 60) - Math.abs(b - 60))[0]; if (!lo) return null; }
   while (lo > 21 && ok(lo - 1)) lo--; while (hi < 108 && ok(hi + 1)) hi++; return hi - lo >= 11 ? [lo, hi] : null;
 }
-function adapt() {
-  const S = run.base, R = seen(), key = R ? R.join() : ''; if (run.song && run.song.id === S.id && run.fitKey === key) return false; run.fitKey = key;
-  if (!R || S.n.every(n => n[2] >= R[0] && n[2] <= R[1])) { run.song = S; return true; }
-  const [lo, hi] = R, bar = []; let b = 0; for (const n of S.n) { while (b + 1 < S.bars.length && S.bars[b + 1] <= n[0]) b++; bar.push(b); }
+// One hand alone is placed in the middle of the picture, in front of the player. Both together keep their places left and right, so they don't collide.
+function adapt(ex) {
+  const S = run.base, R = seen(), hands = ex.R && !ex.L ? 1 : ex.L && !ex.R ? 0 : 2, key = R ? R.join() + '/' + hands : ''; if (run.song && run.song.id === S.id && run.fitKey === key) return false; run.fitKey = key;
+  if (!R) { run.song = S; return true; } const kept = run.fits ||= {}; if (kept[S.id + key]) { run.song = kept[S.id + key]; return true; }
+  const [lo, hi] = R, bar = [], M = homography(FLAT, io.q), across = p => Math.abs(apply(M, kx(p), 2.5)[0] - .5); let b = 0, mid = lo; for (const n of S.n) { while (b + 1 < S.bars.length && S.bars[b + 1] <= n[0]) b++; bar.push(b); }
+  for (let p = lo; p <= hi; p++) if (across(p) < across(mid)) mid = p;
+  let home = 0; if (hands < 2) { const v = S.n.filter(n => n[3] === hands).map(n => n[2]).sort((a, b) => a - b), c = v[v.length >> 1]; home = Math.round((mid - c) / 12) * 12; }
   const span = {}; S.n.forEach((n, i) => { const k = bar[i] * 2 + n[3], q = span[k] ||= [200, 0]; q[0] = Math.min(q[0], n[2]); q[1] = Math.max(q[1], n[2]); });
-  const move = {}; for (const k in span) if (k % 2) for (const o of [0, 12, -12, 24, -24, 36, -36]) if (span[k][0] + o >= lo && span[k][1] + o <= hi) { move[k] = o; break; }   // a right-hand bar moves in one piece when it can, so the tune keeps its shape
-  const m = new Map(); S.n.forEach((n, i) => { let p = n[2] + (move[bar[i] * 2 + n[3]] || 0); while (p < lo) p += 12; while (p > hi) p -= 12; const k = n[0] + '/' + p, o = m.get(k); if (o) { o[1] = Math.max(o[1], n[1]); o[3] = Math.max(o[3], n[3]); } else m.set(k, [n[0], n[1], p, n[3]]); });
-  run.song = fingering({ ...S, n: [...m.values()].sort((a, b) => a[0] - b[0] || a[2] - b[2]) }); return true;
+  const move = {}; for (const k in span) if (hands < 2 || k % 2) for (const o of [0, 12, -12, 24, -24, 36, -36, 48, -48]) if (span[k][0] + home + o >= lo && span[k][1] + home + o <= hi) { move[k] = o; break; }   // a bar moves in one piece when it can, so the tune and the hand keep their shape
+  const m = new Map(); S.n.forEach((n, i) => { let p = n[2] + home + (move[bar[i] * 2 + n[3]] || 0); while (p < lo) p += 12; while (p > hi) p -= 12; const k = n[0] + '/' + p, o = m.get(k); if (o) { o[1] = Math.max(o[1], n[1]); if (hands === 2) o[3] = Math.max(o[3], n[3]); else if (n[3] === hands) o[3] = hands; } else m.set(k, [n[0], n[1], p, n[3]]); });
+  run.song = kept[S.id + key] = fingering({ ...S, n: [...m.values()].sort((a, b) => a[0] - b[0] || a[2] - b[2]) }); return true;
 }
 // If the phone is nudged, find the keys again and carry on from the same phrase.
 let looked = 0, off = 0;
 function watch(now) {
   if (!live() || now - looked < 1.5 || touch.size || grab !== null) return; looked = now; Finder.grab($('vid')); const s = Finder.score(io.q); if (s > io.good - .12) { off = 0; io.good = Math.max(io.good * .98, s); return; }
   if (++off < 2) return; let f = Finder.refine(io.q, .02); if (f.s < .66) f = Finder.find(); if (!f || f.s < .66) { looked = now + 2; return; }
-  off = 0; io.q = f.q; if (f.r !== undefined) io.rot = f.r; io.good = f.s; store.set('rear', io.q); store.set('rearRot', io.rot); if (adapt()) load({ ...run.ex }); else place();
+  off = 0; io.q = f.q; if (f.r !== undefined) io.rot = f.r; io.good = f.s; store.set('rear', io.q); store.set('rearRot', io.rot); if (adapt(run.ex)) change({}); else place();
 }
 function quit() { run.on = false; run.resume = null; mute(); hush(); show('home'); home(); }
 
-function load(ex) {
-  const S = run.song, t0 = S.bars[ex.a], t1 = S.bars[ex.b] ?? Math.max(...S.n.map(n => n[0] + n[1])); Object.assign(run, { ex, t0, t1, k: 0, flash: {}, glow: {}, stat: { clean: 0, quick: 0, n: 0, times: [], bars: {} }, slip: false });
-  const m = new Map(); S.n.forEach((n, i) => { if (n[0] >= t0 && n[0] < t1 && (n[3] ? ex.R : ex.L)) (m.get(n[0]) || m.set(n[0], []).get(n[0])).push(i); });
-  run.steps = [...m].sort((a, b) => a[0] - b[0]).map(([t, ids]) => ({ t, ids, ps: ids.map(i => S.n[i][2]), j: new Judge(), hit: new Set(), st: 0 }));
-  if (!run.steps.length) { if (run.auto) { tutorOf(S).raise(ex, 4); return load(tutorOf(S).next()); } run.steps = [{ t: t0, ids: [], ps: [], j: new Judge(), hit: new Set(), st: 0 }]; }
-  run.lead = S.q * Math.min(4, S.beats); run.pos = t0 - run.lead * (ex.tempo || ex.listen ? 1 : .35); run.phase = 'go'; $('card').hidden = true; range(); if (V.live && view.zoom > 1 && run.steps.some(s => s.ps.some(p => { const c = lane(p); return c[0] < c[1] * .3 || c[0] > W - c[1] * .3; }))) { Object.assign(view, { zoom: 1, x: 0, y: 0 }); place(); } ui(); if (ex.tempo) run.steps.forEach(s => s.j.expect(s.ps, Infinity)); else arm(); run.stepAt = clock() + .4;
-  if (ex.listen) mute(); lastT = 0;
+function load(ex, at = -1) {             // always from the first note of the song up to the end of bar ex.b; at = carry on from this moment
+  const N = run.base.bars.length; ex = { ...ex, a: 0, b: clamp(ex.b, 1, N) }; let S, t1, m;
+  for (;;) {
+    adapt(ex); S = run.song; t1 = S.bars[ex.b] ?? Math.max(...S.n.map(n => n[0] + n[1])); m = new Map();
+    S.n.forEach((n, i) => { if (n[0] < t1 && (n[3] ? ex.R : ex.L)) (m.get(n[0]) || m.set(n[0], []).get(n[0])).push(i); });
+    if (m.size || ex.b >= N) break; ex.b++;                                                        // this hand hasn't come in yet: go on until it does
+  }
+  Object.assign(run, { ex, t0: 0, t1, flash: {}, glow: {}, times: [], slip: false, phase: 'go' });
+  run.steps = [...m].sort((a, b) => a[0] - b[0]).map(([t, ids]) => ({ t, ids, ps: ids.map(i => S.n[i][2]), j: new Judge(), hit: new Set(), st: 0, ok: false }));
+  if (!run.steps.length) run.steps = [{ t: 0, ids: [], ps: [], j: new Judge(), hit: new Set(), st: 0 }];
+  run.lead = S.q * Math.min(4, S.beats); $('card').hidden = true; range(); if (V.live && view.zoom > 1 && run.steps.some(s => s.ps.some(p => { const c = lane(p); return c[0] < c[1] * .3 || c[0] > W - c[1] * .3; }))) { Object.assign(view, { zoom: 1, x: 0, y: 0 }); place(); }
+  const k = run.steps.findIndex(s => s.t >= at); seek(k < 0 ? run.steps.length - 1 : k); if (at < 0 && !ex.tempo && !ex.listen) run.pos = -run.lead * .35; if (ex.listen) mute(); lastT = 0;
+}
+const flows = () => run.ex.tempo || run.ex.listen, here = () => { if (!flows()) return run.k; const k = run.steps.findIndex(s => s.t >= run.pos - 2); return k < 0 ? run.steps.length - 1 : k; };
+function seek(k) {                       // move to one note of the song
+  run.k = k; run.steps.forEach((s, i) => { s.st = i < k ? 1 : 0; if (i >= k) { s.ok = false; s.hit = new Set(); s.j = new Judge(); if (run.ex.tempo) s.j.expect(s.ps, Infinity); } });
+  run.slip = false; run.stepAt = clock() + .3; if (flows()) run.pos = run.steps[k].t - (k ? run.song.q * .8 : run.lead); else arm(); ui();
 }
 const arm = () => { const s = run.steps[run.k]; if (s) { s.j.expect(s.ps, clock()); s.j.quietUntil = clock() + .25; const p = run.steps[run.k - 1]; if (p) s.j.until = { ...p.j.until }; } };
-const barAt = t => { const b = run.song.bars; let i = run.ex.a; while (i + 1 < run.ex.b && b[i + 1] <= t) i++; return i; };
-function slipUp() { const s = run.steps[run.k]; if (!run.slip && s) { const b = barAt(s.t); run.stat.bars[b] = (run.stat.bars[b] || 0) + 1; } run.slip = true; }
 
 function strike(list, now, tapped) {     // what the ear (or a finger on the screen) reports
   if (run.phase !== 'go' || run.ex.listen) return; const S = run.song;
   if (run.ex.tempo) {
     const beat = 60 / S.bpm / S.q / run.ex.tempo;
-    for (const s of run.steps) { if (s.st) continue; const d = (run.pos - s.t) * beat - (tapped ? 0 : .08); if (d < -.26) break; if (d > .34) continue; const r = tapped ? s.j.tap(list[0].p) : s.j.hear(list, now); r.hit.forEach(p => { s.hit.add(p); run.glow[p] = now; }); if (r.done) { s.st = 1; run.stat.clean++; } if (r.hit.length) break; }
+    for (const s of run.steps) { if (s.st) continue; const d = (run.pos - s.t) * beat - (tapped ? 0 : .08); if (d < -.26) break; if (d > .34) continue; const r = tapped ? s.j.tap(list[0].p) : s.j.hear(list, now); r.hit.forEach(p => { s.hit.add(p); run.glow[p] = now; }); if (r.done) { s.st = 1; s.ok = true; } if (r.hit.length) break; }
     return;
   }
   const s = run.steps[run.k]; if (!s || run.pos < s.t - S.q * .75) return; const r = tapped ? s.j.tap(list[0].p) : s.j.hear(list, now);
   r.hit.forEach(p => { s.hit.add(p); run.glow[p] = now; });
-  if (r.wrong != null) { run.flash[r.wrong] = now; slipUp(); }
-  if (r.done) advance(now);
+  if (r.wrong != null) { run.flash[r.wrong] = now; run.slip = true; }
+  if (r.done) { s.st = 1; s.ok = !run.slip; run.slip = false; run.stepAt = now; run.k++; if (run.k >= run.steps.length) return end(); arm(); ui(); }
 }
-function advance(now, skipped) {
-  const s = run.steps[run.k], T = run.stat, gap = now - run.stepAt; s.st = 1; T.n++; const med = [...T.times].sort((a, b) => a - b)[T.times.length >> 1] || 1.2;
-  if (gap > Math.max(2.4 * med, 1.8) && run.k) { const b = barAt(s.t); T.bars[b] = (T.bars[b] || 0) + .5; } else T.quick++;
-  if (skipped) slipUp(); if (!run.slip) T.clean++; T.times.push(gap); run.slip = false; run.stepAt = now; run.k++; $('pass').hidden = true;
-  if (run.k >= run.steps.length) return end(); arm();
-}
-function end() {
-  const { stat: T, ex } = run, n = run.steps.length; run.phase = 'end'; const r = { acc: T.clean / n, flow: ex.tempo ? T.clean / n : T.quick / n, bars: T.bars }, tu = tutorOf(run.song);
+function end() {                         // the last note: show how it went, then from the start again
+  run.phase = 'end'; const { ex } = run, me = run.token = {}, acc = run.steps.filter(s => s.ok).length / run.steps.length;
   setTimeout(() => {
-    if (!run.on || run.phase !== 'end') return;
-    if (!run.auto) return load({ ...ex });
-    tu.result(ex, r); keep(); const nx = tu.next(); if (ex.listen) return load(nx);
-    const c = 2 * Math.PI * 80, hue = r.acc > .87 ? css.ink : r.acc > .7 ? css.R : css.bad;
-    const icon = nx.listen ? '<use href="#ear" x="-26" y="-26" width="52" height="52"/>' : (nx.L ? `<g color="${css.L}" transform="translate(${nx.R ? -25 : 0},0) scale(-1,1)"><use href="#hand" x="-23" y="-23" width="46" height="46"/></g>` : '') + (nx.R ? `<g color="${css.R}" transform="translate(${nx.L ? 25 : 0},0)"><use href="#hand" x="-23" y="-23" width="46" height="46"/></g>` : '');
-    $('card').innerHTML = `<svg class="r" viewBox="-100 -100 200 200" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${Math.round(r.acc * 100)}% right"><circle r="80" stroke="#3a3040" stroke-width="12"/><circle r="80" stroke="${hue}" stroke-width="12" stroke-dasharray="${c * r.acc} ${c}" transform="rotate(-90)"/><g stroke="currentColor">${icon}</g>${nx.tempo ? `<text y="52" text-anchor="middle" fill="${css.ink}" font-size="20" font-weight="700">${Math.round(nx.tempo * 100)}%</text>` : ''}</svg>`;
-    $('card').hidden = false; run.phase = 'card'; run.then = nx; const me = run.token = {}; setTimeout(() => { if (run.token === me && run.phase === 'card') load(nx); }, 2600);
+    if (run.token !== me || run.phase !== 'end') return; if (ex.listen) return load({ ...ex, listen: false });
+    const T = tutorOf(run.base), other = ex.R && !ex.L && run.base.n.some(n => !n[3] && n[0] < run.t1); run.hint = T.result(ex, acc, other); keep();
+    const c = 2 * Math.PI * 80, hue = acc > .87 ? css.ink : acc > .7 ? css.R : css.bad;
+    $('card').innerHTML = `<svg class="r" viewBox="-100 -100 200 200" fill="none" stroke-linecap="round" role="img" aria-label="${Math.round(acc * 100)}% right"><circle r="80" stroke="#3a3040" stroke-width="12"/><circle r="80" stroke="${hue}" stroke-width="12" stroke-dasharray="${c * acc} ${c}" transform="rotate(-90)"/><text y="16" text-anchor="middle" fill="${css.ink}" font-size="46" font-weight="700">${Math.round(acc * 100)}%</text></svg>`;
+    $('card').hidden = false; run.phase = 'card'; ui(); setTimeout(() => { if (run.token === me && run.phase === 'card') load(ex); }, 2400);
   }, 550);
 }
-$('card').onclick = () => { if (run.phase === 'card') load(run.then); };
+$('card').onclick = () => { if (run.phase === 'card') load(run.ex); };
 
 // ---------- controls ----------
+let noteT = 0; function toast(t) { const e = $('toast'); e.innerHTML = '<span></span>'; e.firstChild.textContent = t; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => e.classList.remove('on'), 1100); }
 function ui() {
-  const e = run.ex, set = (id, on) => $(id).setAttribute('aria-pressed', !!on), man = !run.auto; set('mE', e.listen); set('mL', e.L && !e.listen); set('mR', e.R && !e.listen); set('auto', run.auto);
-  for (const k of ['slow', 'fast', 'bk', 'fw']) $(k).hidden = !man; $('recam').hidden = io.blocked && !io.cam && !io.drawn; $('mE').hidden = man && innerWidth < 430; if (man && innerWidth < 430) $('recam').hidden = true;
-  $('tp').innerHTML = e.tempo && !e.listen ? Math.round(e.tempo * 100) + '%' : '<svg class="i" role="img" aria-label="Waits for you"><use href="#wait"/></svg>'; if (e.listen) $('tp').innerHTML = '';
+  const e = run.ex, set = (id, on) => $(id).setAttribute('aria-pressed', !!on), paused = run.phase === 'pause', n = run.steps.length; set('mE', e.listen); set('mL', e.L); set('mR', e.R);
+  $('pz').innerHTML = `<svg class="i"><use href="#${paused ? 'go' : 'pause'}"/></svg>`; $('pz').setAttribute('aria-label', paused ? 'Play' : 'Pause'); $('pz').classList.toggle('lit', paused);
+  $('cnt').textContent = n + ' ♪'; $('cnt').setAttribute('aria-label', n + ' notes'); $('bk').disabled = here() < 1; $('less').disabled = e.b <= 1; $('more').disabled = e.b >= run.base.bars.length;
+  $('tp').innerHTML = e.tempo ? Math.round(e.tempo * 100) + '%' : '<svg class="i"><use href="#wait"/></svg>'; $('tp').setAttribute('aria-label', e.tempo ? 'Speed ' + Math.round(e.tempo * 100) + '%' : 'Waits for you'); $('recam').hidden = io.blocked && !io.cam && !io.drawn;
+  for (const [id, h] of [['more', 'more'], ['less', 'less'], ['mL', 'hand']]) $(id).classList.toggle('try', run.hint === h);
 }
-function manual(ch) { run.auto = false; mute(); const e = { ...run.ex, kind: 'manual', listen: false, ...ch }; if (!e.L && !e.R) e[ch.L === false ? 'R' : 'L'] = true; load(e); }
-$('mE').onclick = () => manual({ listen: !run.ex.listen }); $('mL').onclick = () => manual({ L: run.ex.listen || !run.ex.L }); $('mR').onclick = () => manual({ R: run.ex.listen || !run.ex.R });
-$('fast').onclick = () => manual({ tempo: run.ex.tempo ? Math.min(1.2, run.ex.tempo + .1) : .3 }); $('slow').onclick = () => manual({ tempo: run.ex.tempo > .35 ? run.ex.tempo - .1 : 0 });
-const hop = d => { const N = run.song.bars.length, w = Math.min(4, run.ex.b - run.ex.a), a = clamp(run.ex.a + d * w, 0, N - 1); manual({ a, b: Math.min(N, a + w) }); }; $('bk').onclick = () => hop(-1); $('fw').onclick = () => hop(1);
-$('auto').onclick = () => { if (run.auto) return manual({}); mute(); const T = tutorOf(run.song); if (run.ex.a !== T.last?.a && T.lv[run.ex.a] < LEARNED) T.start = run.ex.a; T.queue = []; run.auto = true; load(T.next()); };
-$('quit').onclick = quit; $('pass').onclick = () => { if (run.phase === 'go' && !run.ex.tempo) advance(clock(), true); };
-$('recam').onclick = async () => { mute(); run.phase = 'off'; io.drawn = false; if (!io.cam) await media(); if (io.cam) { await frame1(); setup(true); } else { ui(); load(run.ex); } };
-addEventListener('keydown', e => { if ($('play').hidden) return; if (e.key === 'Escape') quit(); if (e.key === ' ' && e.target.tagName !== 'BUTTON' && run.phase === 'card') load(run.then); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) mute(); else if (run.on) { io.ctx?.resume(); $('vid').play().catch(() => {}); run.stepAt = clock(); lastT = 0; } });
+function change(ch, say) {               // a new setting: carry on from the same note
+  const paused = run.phase === 'pause', s = run.phase === 'card' || run.phase === 'end' ? null : run.steps[here()], from = s && (here() || ch.b) ? s.t : -1; mute(); run.token = null; run.hint = null;
+  load({ ...run.ex, ...ch }, ch.listen ? -1 : from); if (paused) run.phase = 'pause'; const T = tutorOf(run.base); T.end = run.ex.b; T.hands = (run.ex.L ? 'L' : '') + (run.ex.R ? 'R' : ''); T.tempo = run.ex.tempo; keep(); ui(); if (say) toast(say());
+}
+function amount(d) {                     // more or fewer notes, a bar at a time, always counted from the first note
+  const was = run.steps.length; let b = run.ex.b; const N = run.base.bars.length, count = b => { const e = run.base.bars[b] ?? 1e9; return new Set(run.base.n.filter(n => n[0] < e && (n[3] ? run.ex.R : run.ex.L)).map(n => n[0])).size; }, c0 = count(b);
+  do b += d; while (b > 1 && b < N && count(b) === c0); if (b < 1 || b > N) return; change({ b, listen: false }, () => (run.steps.length >= was ? '+' : '−') + Math.abs(run.steps.length - was) + ' ♪');
+}
+$('more').onclick = () => amount(1); $('less').onclick = () => amount(-1);
+function hop(d) {                        // one note forward or back: you hear it, see it, and the dots move
+  if (run.phase === 'card' || run.phase === 'end') { run.token = null; const p = d > 0 ? 0 : run.steps.length - 1; load(run.ex); seek(p); } else { let k = here() + d; if (k >= run.steps.length) k = 0; if (k < 0) return; const paused = run.phase === 'pause'; mute(); seek(k); if (paused) run.phase = 'pause'; }
+  const s = run.steps[run.k]; if (!flows() || run.phase === 'pause') run.pos = flows() ? s.t : run.pos; s.ps.forEach(p => tone(p, .3, .5)); io.deaf = clock() + .5; ui(); toast(run.k + 1 + ' / ' + run.steps.length);
+}
+const press = (id, d) => { let t = 0; const stop = () => { clearTimeout(t); t = 0; }, again = () => { hop(d); t = setTimeout(again, 260); }; $(id).addEventListener('pointerdown', () => { stop(); t = setTimeout(again, 550); }); for (const e of ['pointerup', 'pointerleave', 'pointercancel']) $(id).addEventListener(e, stop); $(id).onclick = () => hop(d); };
+press('fw', 1); press('bk', -1);
+$('first').onclick = () => { mute(); run.token = null; const paused = run.phase === 'pause'; load(run.ex); if (paused) run.phase = 'pause'; ui(); toast('1 / ' + run.steps.length); };
+function pause(on = run.phase !== 'pause') {
+  if (on) { if (run.phase === 'card' || run.phase === 'end') { run.token = null; load(run.ex); } mute(); run.phase = 'pause'; } else if (run.phase === 'pause') { run.phase = 'go'; run.stepAt = clock(); lastT = 0; if (!flows()) arm(); } ui();
+}
+$('pz').onclick = () => pause();
+$('mE').onclick = () => change({ listen: !run.ex.listen }); const hand = h => { const e = { L: run.ex.L, R: run.ex.R }; e[h] = !e[h]; if (!e.L && !e.R) e[h === 'L' ? 'R' : 'L'] = true; change({ ...e, listen: false }); }; $('mL').onclick = () => hand('L'); $('mR').onclick = () => hand('R');
+$('tp').onclick = () => { const l = [0, .5, .75, 1]; change({ tempo: l[(l.indexOf(run.ex.tempo) + 1) % 4], listen: false }); };
+$('quit').onclick = quit;
+$('recam').onclick = async () => { mute(); run.phase = 'off'; io.drawn = false; if (!io.cam) await media(); if (io.cam) { await frame1(); setup(true); } else load(run.ex); };
+addEventListener('keydown', e => { if ($('play').hidden) return; if (e.key === 'Escape') quit(); if (e.target.tagName === 'BUTTON') return; if (e.key === ' ') pause(); if (e.key === 'ArrowRight') hop(1); if (e.key === 'ArrowLeft') hop(-1); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (run.on) pause(true); mute(); } else if (run.on) { io.ctx?.resume(); $('vid').play().catch(() => {}); lastT = 0; } });
 
 // ---------- drawing ----------
 const cv = $('cv'), g = cv.getContext('2d'); let W = 0, H = 0, V = null, lastT = 0, bgKey = '';
@@ -215,17 +236,17 @@ function drawBg() {
 }
 function paint(now) {
   const S = run.song; if (V.live !== !!live()) place(); if (!V.live) drawBg();
-  g.clearRect(0, 0, W, H); if (V.live) { g.fillStyle = '#120e15'; g.fillRect(0, 0, W, V.y); each(p => { if (isBlack(p)) { const c = lane(p); g.fillStyle = '#ffffff07'; g.fillRect(c[0] - c[1] * BW / 2, 0, c[1] * BW, V.y); } }); } const top = Math.max(0, 52), px = Math.max((V.y - top * .5) / (run.ex.tempo ? 4.5 : 3.6), 54) / S.q, yOf = t => V.y - (t - run.pos) * px;
+  g.clearRect(0, 0, W, H); if (V.live) { g.fillStyle = '#120e15'; g.fillRect(0, 0, W, V.y); each(p => { if (isBlack(p)) { const c = lane(p); g.fillStyle = '#ffffff07'; g.fillRect(c[0] - c[1] * BW / 2, 0, c[1] * BW, V.y); } }); } const top = $('bar').offsetHeight + 22, px = Math.max((V.y - top * .5) / (run.ex.tempo ? 4.5 : 3.6), 54) / S.q, yOf = t => V.y - (t - run.pos) * px;
   g.save(); g.beginPath(); g.rect(0, 0, W, V.y); g.clip(); g.fillStyle = '#ffffff1c'; for (let b = run.ex.a; b <= run.ex.b; b++) { const t = b < run.ex.b ? S.bars[b] : run.t1, y = yOf(t); if (y > 0 && y < V.y) g.fillRect(0, y, W, 1); }
   const hot = new Map(), soon = new Map(), hold = new Map();
   S.n.forEach((n, i) => {
-    if (n[0] < run.t0 || n[0] >= run.t1) return; const mine = n[3] ? run.ex.R : run.ex.L, y1 = yOf(n[0]), y0 = yOf(n[0] + Math.min(n[1], run.t1 - n[0])); if (y0 > V.y || y1 < 0 || !mine) return;
+    const past = n[0] >= run.t1; if (n[0] > run.t1 + S.q * 6) return; const mine = n[3] ? run.ex.R : run.ex.L, y1 = yOf(n[0]), y0 = yOf(n[0] + (past ? n[1] : Math.min(n[1], run.t1 - n[0]))); if (y0 > V.y || y1 < 0 || !mine) return;
     const blk = isBlack(n[2]), ln = lane(n[2]), w = (blk ? BW : .8) * ln[1], x = ln[0] - w / 2, h = Math.max(6, y1 - y0 - 3);
-    rr(g, x, y1 - h - 1, w, h, Math.min(7, w / 3)); g.fillStyle = col(n[3]); g.globalAlpha = blk ? .82 : 1; g.fill(); g.globalAlpha = 1; if (n[4] && w > 13 && h > 17) { g.fillStyle = '#120e15'; g.font = '700 14px Figtree,sans-serif'; g.textAlign = 'center'; g.fillText(n[4], x + w / 2, y1 - 7); }
+    rr(g, x, y1 - h - 1, w, h, Math.min(7, w / 3)); if (past) { g.fillStyle = '#4a4050'; g.globalAlpha = .55; g.fill(); g.globalAlpha = 1; return; } g.fillStyle = col(n[3]); g.globalAlpha = blk ? .82 : 1; g.fill(); g.globalAlpha = 1; if (n[4] && w > 13 && h > 17) { g.fillStyle = '#120e15'; g.font = '700 14px Figtree,sans-serif'; g.textAlign = 'center'; g.fillText(n[4], x + w / 2, y1 - 7); }
   });
-  g.restore(); g.fillStyle = '#f4ecdc55'; g.fillRect(0, V.y - 1, W, 2);
+  g.restore(); g.fillStyle = '#120e15'; g.fillRect(0, 0, W, $('bar').offsetHeight + 25); g.fillStyle = '#f4ecdc55'; g.fillRect(0, V.y - 1, W, 2);
   const key = (p, h, fill, f, line) => { const c = col(h); shape(g, p); if (fill) { g.globalAlpha = fill; g.fillStyle = c; g.fill(); g.globalAlpha = 1; } g.lineWidth = line; g.strokeStyle = c; g.stroke(); if (f && V.kw > 15) { const r = clamp(V.kw * .3, 9, 20), [x, y] = spot(p, r); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill ? '#120e15' : '#120e15aa'; g.fill(); g.fillStyle = c; g.font = `700 ${r * 1.35}px Figtree,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(f, x, y + 1); g.textBaseline = 'alphabetic'; } };
-  const go = run.phase === 'go';
+  const go = run.phase === 'go' || run.phase === 'pause';
   if (go && (run.ex.listen || run.ex.tempo)) {
     for (const s of run.steps) for (const i of s.ids) { const n = S.n[i], d = run.pos - n[0]; if (d >= 0 && d < Math.min(n[1], S.q * 2)) { if (run.ex.listen || !s.hit.has(n[2])) hot.set(n[2], n); } else if (d < 0 && d > -S.q * .7 && !soon.has(n[2])) soon.set(n[2], n); }
   } else if (go) {
@@ -240,7 +261,9 @@ function paint(now) {
   for (const p in run.flash) { const a = 1 - (now - run.flash[p]) / .8; if (a > 0) { const r = Math.min(12, V.kw * .28), [x, y] = spot(+p, r); shape(g, +p); g.globalAlpha = a; g.fillStyle = css.bad; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke(); g.globalAlpha = 1; } }
   g.restore();
   if (go && run.pos < run.t0 && (run.ex.tempo || run.ex.listen)) { const left = Math.ceil((run.t0 - run.pos) / S.q), f = 1 - ((run.t0 - run.pos) / S.q % 1); for (let i = 0; i < Math.round(run.lead / S.q); i++) { g.beginPath(); g.arc(W / 2 + (i - (run.lead / S.q - 1) / 2) * 34, V.y * .5, i === run.lead / S.q - left ? 13 - f * 5 : 7, 0, 7); g.fillStyle = i <= run.lead / S.q - left ? css.ink : '#6f647488'; g.fill(); } }
-  const f = clamp((run.pos - run.t0) / (run.t1 - run.t0), 0, 1); g.fillStyle = css.ink; g.fillRect(0, 0, W * f, 3);
+  const N = run.steps.length, at = here(), gap = Math.min(18, (W - 48) / N), dy = $('bar').offsetHeight + 14, x0 = W / 2 - gap * (N - 1) / 2;   // one dot per note: played, now, still to come
+  run.steps.forEach((s, i) => { const now = i === at && run.phase !== 'card', big = now ? Math.max(5.5, Math.min(7, gap * .6)) : Math.min(4, gap * .36); g.beginPath(); g.arc(x0 + i * gap, dy, Math.max(1, big), 0, 7); g.fillStyle = now ? css.R : i < at || run.phase === 'card' ? (s.ok ? css.ink : '#a08f7a') : '#5a4f61'; g.fill(); });
+  if (run.phase === 'pause') { const x = W / 2, y = (V.y + dy) / 2 + 6, r = Math.min(38, (V.y - dy) / 2 - 6); if (r > 10) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = css.ink; g.fill(); g.beginPath(); g.moveTo(x - r * .3, y - r * .45); g.lineTo(x + r * .5, y); g.lineTo(x - r * .3, y + r * .45); g.closePath(); g.fillStyle = '#120e15'; g.fill(); } }
   if (io.mic && go && !run.ex.listen) { const v = clamp(io.vu || 0, 0, 1); g.beginPath(); g.arc(W - 14, V.y - 14, 3 + v * 7, 0, 7); g.fillStyle = '#f4ecdc88'; g.fill(); }   // it hears you
 }
 function tick() {
@@ -250,11 +273,11 @@ function tick() {
     if (ex.tempo || ex.listen) {
       const rate = S.bpm / 60 * S.q * (ex.listen ? .85 : ex.tempo), was = run.pos; run.pos += dt * rate;
       if (ex.listen) for (const s of run.steps) if (s.t > was - .001 && s.t <= run.pos && !s.st) { s.st = 1; for (const i of s.ids) { const n = S.n[i], tn = S.n.some(m => m[0] === n[0] && m[2] > n[2] && m[3]); tone(n[2], Math.min(3, Math.max(n[1], S.q) / rate), n[3] ? (tn ? .4 : .55) : .45); } }
-      if (ex.tempo) for (const s of run.steps) { if (!s.st && (run.pos - s.t) / rate > .36) { s.st = 2; const b = barAt(s.t); run.stat.bars[b] = (run.stat.bars[b] || 0) + 1; } }
+      if (ex.tempo) for (const s of run.steps) if (!s.st && (run.pos - s.t) / rate > .36) s.st = 2;
+      const k = here(); if (k !== run.k) { run.k = k; ui(); }
       if (run.pos > run.t1 + (ex.listen ? 0 : rate * .4)) end();
     } else {
       const s = run.steps[run.k]; if (s) { const d = s.t - run.pos; run.pos = Math.abs(d) < .01 ? s.t : run.pos + d * (1 - Math.exp(-dt * 11)); }
-      if ($('pass').hidden && now - run.stepAt > 7) $('pass').hidden = false;
     }
   }
   if (V && run.on) { if (run.phase === 'go') watch(now); paint(now); }
@@ -269,7 +292,7 @@ function zoomAt(f, px, py) {            // the spot between the fingers stays pu
   const c = V.cam, z = clamp(view.zoom * f, 1, 5), k = z / view.zoom; view.zoom = z;
   view.x = (px - (px - c[0]) * k - (W - c[2] * k) / 2) / W; view.y = (py - (py - c[1]) * k - V.y - 8 + V.top * k) / H; place();
 }
-cv.addEventListener('pointerdown', e => { if (!V || e.clientY < V.y) return; touch.set(e.pointerId, [e.clientX, e.clientY]); if (touch.size === 1) moved = 0; try { cv.setPointerCapture(e.pointerId); } catch {} });
+cv.addEventListener('pointerdown', e => { if (!V) return; if (e.clientY < V.y) { if (run.phase === 'pause') pause(false); return; } touch.set(e.pointerId, [e.clientX, e.clientY]); if (touch.size === 1) moved = 0; try { cv.setPointerCapture(e.pointerId); } catch {} });
 cv.addEventListener('pointermove', e => {
   const o = touch.get(e.pointerId); if (!o) return; const n = [e.clientX, e.clientY], q = [...touch].find(([id]) => id !== e.pointerId); moved += Math.hypot(n[0] - o[0], n[1] - o[1]); touch.set(e.pointerId, n); if (!V.live || moved < 8) return;
   if (q) { const b = q[1], d0 = Math.hypot(o[0] - b[0], o[1] - b[1]), d1 = Math.hypot(n[0] - b[0], n[1] - b[1]); if (d0 > 10) zoomAt(d1 / d0, (n[0] + b[0]) / 2, (n[1] + b[1]) / 2); view.x += (n[0] - o[0]) / 2 / W; view.y += (n[1] - o[1]) / 2 / H; }
@@ -288,8 +311,8 @@ const sc = $('sc'), z = sc.getContext('2d'); let drag = null, seeking = 0;
 const flip = p => io.rot ? [1 - p[0], 1 - p[1]] : p;
 function setup(byHand) { mute(); run.on = false; io.hand = !!byHand; io.sure = false; io.go = 0; seeking = 0; io.from = clock(); show('set'); for (const k of ['done', 'rot', 'off', 'hint']) $(k).hidden = !byHand; $('say').textContent = byHand ? 'on middle C' : 'Show me the keys'; $('dot').hidden = !byHand; if (!io.q) io.q = [[.2, .35], [.8, .35], [.8, .75], [.2, .75]]; requestAnimationFrame(setTick); }
 function auto() {                        // look for the keys; a good match is used straight away
-  Finder.grab($('vid')); let f = null; if (store.get('rear') && Finder.score(io.q) > .6) { f = Finder.refine(io.q, .01); f.r = io.rot; } if (!f || f.s < .66) f = Finder.find();
-  if (f && f.s > .69) { io.q = f.q; io.rot = f.r; io.sure = true; io.good = f.s; if (!io.hand) io.go = clock() + .7; }
+  Finder.grab($('vid')); let f = null; if (store.get('rear') && Finder.score(io.q) > .6) { f = Finder.refine(io.q, .01); f.r = io.rot; } if (!f || f.s < .67) f = Finder.find();
+  if (f && f.s >= .67) { io.q = f.q; io.rot = f.r; io.sure = true; io.good = f.s; if (!io.hand) io.go = clock() + .7; }
 }
 function start() { Object.assign(view, { zoom: 1, x: 0, y: 0 }); store.set('rear', io.q); store.set('rearRot', io.rot); io.touched = false; looked = clock() + 2; back(); }
 function fit() { const v = $('vid'), a = v.videoWidth / v.videoHeight || 16 / 9, w = Math.min(innerWidth, innerHeight * a), h = w / a; return [(innerWidth - w) / 2, (innerHeight - h) / 2, w, h]; }
@@ -312,6 +335,6 @@ sc.addEventListener('pointerup', drop); sc.addEventListener('pointercancel', dro
 $('rot').onclick = () => { io.rot ^= 1; io.q = io.q.map(p => [1 - p[0], 1 - p[1]]); io.touched = true; };
 $('done').onclick = () => { Finder.grab($('vid')); io.good = Finder.score(io.q); start(); };
 $('off').onclick = () => { io.drawn = true; io.touched = false; $('vid').srcObject?.getVideoTracks().forEach(t => t.stop()); io.cam = false; back(); };
-function back() { if (run.ex && run.resume === run.base) { show('play'); run.on = true; adapt(); load(run.ex); } else practise(); run.resume = run.base; }
+function back() { if (run.ex && run.resume === run.base) { show('play'); run.on = true; load(run.ex); } else practise(); run.resume = run.base; }
 
 addEventListener('resize', () => { size(); if (!$('home').hidden) home(); }); size(); home(); requestAnimationFrame(tick);
